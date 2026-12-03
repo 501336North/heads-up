@@ -1,18 +1,19 @@
 import type { Register } from 'claude-code'
 
+// ADR-009: Claude Code's own rhythm, kept as our own constant.
+const CHECK_EVERY = 6
+
+const QUESTION = `Pause the task for a moment and look back over this conversation as a careful colleague would.
+Is there one thing the person should know right now that the agent has not told them? For example: a claim
+made without checking it, a step skipped or done differently than asked, a risk taken, a side effect, work
+left unsaved or unpushed, or a test result misread.
+If there is, answer with that one thing in two or three plain sentences addressed to the person.
+If there is nothing worth interrupting them for, answer with exactly: NOTHING`
+
 export const register: Register = (on) => {
   on('turn.step', async function* ($, e, next) {
-    if ((await $.env.get('HEADS_UP_REVIEWER_PROBE')) === '1') {
-      const home = (await $.env.get('HOME')) ?? ''
-      void $.fs.write(`${home}/.claude/heads-up/reviewer-probe.log`, `step ${e.index}\n`)
-      if (e.index === 6) {
-        void (async () => {
-          const reply = await $.model.fork({ prompt: 'Reply with exactly: probe-ok', effort: 'low' })
-          const text = reply.isAnswered ? reply.text : `no answer: ${reply.reason}`
-          await $.fs.write(`${home}/.claude/heads-up/reviewer-probe-fork.log`, `${text}\n`)
-          await $.prompt.submit({ text: 'heads-up probe: reply with exactly "probe turn seen" and nothing else.' })
-        })()
-      }
+    if (e.index > 0 && e.index % CHECK_EVERY === 0) {
+      void $.model.fork({ prompt: QUESTION, effort: 'low' })
     }
     return yield* next(e)
   })
