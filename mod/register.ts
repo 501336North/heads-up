@@ -13,19 +13,28 @@ left unsaved or unpushed, or a test result misread.
 If there is, answer with that one thing in two or three plain sentences addressed to the person.
 If there is nothing worth interrupting them for, answer with exactly: NOTHING`
 
+const NOTHING = 'NOTHING'
+
+// The relay's retention and its per-run cap on pruned entries.
+const CLAIM_DAYS = 30
+const MAX_PRUNE_ENTRIES = 2000
+
 /** ADR-007: T3 Code sessions only; HEADS_UP=off (any case, spaces trimmed) turns it off, as for the relay. */
 async function isOn($: EngineInterface): Promise<boolean> {
   if ((await $.env.get('CLAUDE_CODE_ENTRYPOINT')) !== 't3-code') return false
   return (await $.env.get('HEADS_UP'))?.trim().toLowerCase() !== 'off'
 }
 
-const NOTHING = 'NOTHING'
-
 const reportedTurn = { plugin: 'heads-up', key: 'reportedTurn' } as const
 const isChecking = { plugin: 'heads-up', key: 'isChecking' } as const
 const reported = { plugin: 'heads-up', key: 'reported' } as const
 
-/** Forks the question; a finding is appended for the agent's next model request (ADR-010 amended). */
+/** ADR-009: one heads-up per turn, and no check while the last one is still open. */
+async function mayCheck($: EngineInterface, turnId: string): Promise<boolean> {
+  if ((await $.state.get(isChecking)).value) return false
+  return (await $.state.get(reportedTurn)).value !== turnId
+}
+
 /** The relay's state folder: HEADS_UP_STATE_DIR when set, else ~/.claude/heads-up; undefined when not absolute. */
 async function stateDir($: EngineInterface): Promise<string | undefined> {
   const setting = (await $.env.get('HEADS_UP_STATE_DIR'))?.trim()
@@ -46,10 +55,6 @@ async function claim($: EngineInterface, turnId: string, index: number): Promise
   }
 }
 
-// The relay's retention and its per-run cap on pruned entries.
-const CLAIM_DAYS = 30
-const MAX_PRUNE_ENTRIES = 2000
-
 /** Removes step claims older than CLAIM_DAYS. Best effort: a failure leaves them for the next session. */
 async function pruneClaims($: EngineInterface): Promise<void> {
   try {
@@ -67,6 +72,26 @@ async function pruneClaims($: EngineInterface): Promise<void> {
   }
 }
 
+/** Forks the question and reports a new finding. Answers the log's outcome, usage included. */
+async function askAndReport($: EngineInterface, turnId: string): Promise<string> {
+  const reply = await $.model.fork({ prompt: QUESTION, effort: 'low' })
+  if (!reply.isAnswered) return `no answer: ${reply.reason}`
+  const usage = `in ${reply.usage.input_tokens} out ${reply.usage.output_tokens}`
+  const finding = reply.text.trim()
+  if (finding === '' || finding === NOTHING) return `nothing · ${usage}`
+  const line = quoted(finding)
+  const seen = (await $.state.get(reported)).value ?? []
+  if (seen.includes(line)) return `repeat, not reported · ${usage}`
+  await $.state.set(reported, [...seen, line])
+  await $.state.set(reportedTurn, turnId)
+  await $.session.append({ message: { type: 'user', content: [{ type: 'text', text: frame(finding) }] } })
+  return `reported · ${usage}\n  > ${line}`
+}
+
+/**
+ * Claims the step, forks the question and logs the outcome. A finding is appended for the agent's next
+ * model request (ADR-010 amended).
+ */
 async function check($: EngineInterface, turnId: string, index: number): Promise<void> {
   const dir = await stateDir($)
   if (!dir || !(await claim($, turnId, index))) return
@@ -81,27 +106,6 @@ async function check($: EngineInterface, turnId: string, index: number): Promise
   }
   const time = new Date(await $.clock.now()).toISOString()
   await logEntry($, dir, `${time} · session ${await $.session.id()} · ${turnId} step ${index} · ${outcome}`)
-}
-
-/** Forks the question and reports a new finding. Answers the log's outcome, usage included. */
-async function askAndReport($: EngineInterface, turnId: string): Promise<string> {
-  const reply = await $.model.fork({ prompt: QUESTION, effort: 'low' })
-  if (!reply.isAnswered) return `no answer: ${reply.reason}`
-  const usage = `in ${reply.usage.input_tokens} out ${reply.usage.output_tokens}`
-  const finding = reply.text.trim()
-  if (finding === '' || finding === NOTHING) return `nothing · ${usage}`
-  const seen = (await $.state.get(reported)).value ?? []
-  if (seen.includes(quoted(finding))) return `repeat, not reported · ${usage}`
-  await $.state.set(reported, [...seen, quoted(finding)])
-  await $.state.set(reportedTurn, turnId)
-  await $.session.append({ message: { type: 'user', content: [{ type: 'text', text: frame(finding) }] } })
-  return `reported · ${usage}\n  > ${quoted(finding)}`
-}
-
-/** ADR-009: one heads-up per turn, and no check while the last one is still open. */
-async function mayCheck($: EngineInterface, turnId: string): Promise<boolean> {
-  if ((await $.state.get(isChecking)).value) return false
-  return (await $.state.get(reportedTurn)).value !== turnId
 }
 
 export const register: Register = (on) => {

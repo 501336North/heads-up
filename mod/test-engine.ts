@@ -34,6 +34,7 @@ export function fakeEngine(on: On, env: Record<string, string | undefined> = T3_
 
   on('env.get', (_$, e) => ({ value: world.env[e.name] }))
   on('session.id', () => ({ value: 'session-1' }))
+  on('session.start', (_$, e) => ({ cwd: e.cwd }))
   on('clock.now', () => ({ value: NOW }))
   on('fs.list', (_$, e) => {
     const prefix = `${e.path}/`
@@ -45,7 +46,6 @@ export function fakeEngine(on: On, env: Record<string, string | undefined> = T3_
     world.files.delete(e.path)
     return { value: undefined }
   })
-  on('session.start', (_$, e) => ({ cwd: e.cwd }))
   on('fs.rename', (_$, e) => {
     const text = world.files.get(e.from)
     if (text === undefined) throw Object.assign(new Error(`ENOENT: ${e.from}`), { code: 'ENOENT' })
