@@ -1,5 +1,6 @@
 import type { EngineInterface, Register } from 'claude-code'
 import { frame, quoted } from './frame'
+import { logEntry } from './log'
 import type {} from './types'
 
 // ADR-009: Claude Code's own rhythm, kept as our own constant.
@@ -67,17 +68,34 @@ async function pruneClaims($: EngineInterface): Promise<void> {
 }
 
 async function check($: EngineInterface, turnId: string, index: number): Promise<void> {
-  if (!(await claim($, turnId, index))) return
+  const dir = await stateDir($)
+  if (!dir || !(await claim($, turnId, index))) return
+  let outcome = 'error'
   await $.state.set(isChecking, true)
+  try {
+    outcome = await askAndReport($, turnId)
+  } catch {
+    // A fork or delivery that fails is logged, never shown: the session goes on as if no check ran (US-004).
+  } finally {
+    await $.state.set(isChecking, false)
+  }
+  const time = new Date(await $.clock.now()).toISOString()
+  await logEntry($, dir, `${time} · session ${await $.session.id()} · ${turnId} step ${index} · ${outcome}`)
+}
+
+/** Forks the question and reports a new finding. Answers the log's outcome, usage included. */
+async function askAndReport($: EngineInterface, turnId: string): Promise<string> {
   const reply = await $.model.fork({ prompt: QUESTION, effort: 'low' })
-  await $.state.set(isChecking, false)
-  const finding = reply.isAnswered ? reply.text.trim() : ''
-  if (finding === '' || finding === NOTHING) return
+  if (!reply.isAnswered) return `no answer: ${reply.reason}`
+  const usage = `in ${reply.usage.input_tokens} out ${reply.usage.output_tokens}`
+  const finding = reply.text.trim()
+  if (finding === '' || finding === NOTHING) return `nothing · ${usage}`
   const seen = (await $.state.get(reported)).value ?? []
-  if (seen.includes(quoted(finding))) return
+  if (seen.includes(quoted(finding))) return `repeat, not reported · ${usage}`
   await $.state.set(reported, [...seen, quoted(finding)])
   await $.state.set(reportedTurn, turnId)
   await $.session.append({ message: { type: 'user', content: [{ type: 'text', text: frame(finding) }] } })
+  return `reported · ${usage}\n  > ${quoted(finding)}`
 }
 
 /** ADR-009: one heads-up per turn, and no check while the last one is still open. */
@@ -95,7 +113,7 @@ export const register: Register = (on) => {
   on('turn.step', async function* ($, e, next) {
     const isDue = !e.agentId && e.index > 0 && e.index % CHECK_EVERY === 0
     if (isDue && (await isOn($)) && (await mayCheck($, e.turnId))) {
-      void check($, e.turnId, e.index)
+      void check($, e.turnId, e.index).catch(() => {})
     }
     return yield* next(e)
   })

@@ -16,6 +16,7 @@ export type World = {
   files: Map<string, string>
   mtimes: Map<string, number>
   isReadOnly?: boolean
+  isAppendRefused?: boolean
   fork: () => ForkReply | Promise<ForkReply>
 }
 
@@ -39,12 +40,19 @@ export function fakeEngine(on: On, env: Record<string, string | undefined> = T3_
     const names = [...world.files.keys()].filter(path => path.startsWith(prefix)).map(path => path.slice(prefix.length))
     return { value: names.map(name => ({ name, kind: 'file' })) as never }
   })
-  on('fs.stat', (_$, e) => ({ value: { kind: 'file', size: 0, mtimeMs: world.mtimes.get(e.path) ?? NOW, isLink: false } as never }))
+  on('fs.stat', (_$, e) => ({ value: { kind: 'file', size: world.files.get(e.path)?.length ?? 0, mtimeMs: world.mtimes.get(e.path) ?? NOW, isLink: false } as never }))
   on('fs.remove', (_$, e) => {
     world.files.delete(e.path)
     return { value: undefined }
   })
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
+  on('fs.rename', (_$, e) => {
+    const text = world.files.get(e.from)
+    if (text === undefined) throw Object.assign(new Error(`ENOENT: ${e.from}`), { code: 'ENOENT' })
+    world.files.set(e.to, text)
+    world.files.delete(e.from)
+    return { value: undefined }
+  })
   on('fs.exists', (_$, e) => ({ value: world.files.has(e.path) }))
   on('fs.read', (_$, e) => {
     const text = world.files.get(e.path)
@@ -66,6 +74,7 @@ export function fakeEngine(on: On, env: Record<string, string | undefined> = T3_
     return { value: (await world.fork()) as never }
   })
   on('session.append', (_$, e, next) => {
+    if (world.isAppendRefused) throw new Error('append refused')
     const content = (e as unknown as { message: { content: { text: string }[] } }).message.content
     world.appended.push(content.map(block => block.text).join(''))
     return next(e)
