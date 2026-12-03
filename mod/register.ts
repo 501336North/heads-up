@@ -1,5 +1,6 @@
 import type { EngineInterface, Register } from 'claude-code'
 import { frame } from './frame'
+import type {} from './types'
 
 // ADR-009: Claude Code's own rhythm, kept as our own constant.
 const CHECK_EVERY = 6
@@ -19,19 +20,31 @@ async function isOn($: EngineInterface): Promise<boolean> {
 
 const NOTHING = 'NOTHING'
 
+const reportedTurn = { plugin: 'heads-up', key: 'reportedTurn' } as const
+const isChecking = { plugin: 'heads-up', key: 'isChecking' } as const
+
 /** Forks the question; a finding is appended for the agent's next model request (ADR-010 amended). */
-async function check($: EngineInterface): Promise<void> {
+async function check($: EngineInterface, turnId: string): Promise<void> {
+  await $.state.set(isChecking, true)
   const reply = await $.model.fork({ prompt: QUESTION, effort: 'low' })
+  await $.state.set(isChecking, false)
   const finding = reply.isAnswered ? reply.text.trim() : ''
   if (finding === '' || finding === NOTHING) return
+  await $.state.set(reportedTurn, turnId)
   await $.session.append({ message: { type: 'user', content: [{ type: 'text', text: frame(finding) }] } })
+}
+
+/** ADR-009: one heads-up per turn, and no check while the last one is still open. */
+async function mayCheck($: EngineInterface, turnId: string): Promise<boolean> {
+  if ((await $.state.get(isChecking)).value) return false
+  return (await $.state.get(reportedTurn)).value !== turnId
 }
 
 export const register: Register = (on) => {
   on('turn.step', async function* ($, e, next) {
     const isDue = !e.agentId && e.index > 0 && e.index % CHECK_EVERY === 0
-    if (isDue && (await isOn($))) {
-      void check($)
+    if (isDue && (await isOn($)) && (await mayCheck($, e.turnId))) {
+      void check($, e.turnId)
     }
     return yield* next(e)
   })
