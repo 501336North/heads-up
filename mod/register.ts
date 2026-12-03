@@ -1,5 +1,5 @@
 import type { EngineInterface, Register } from 'claude-code'
-import { frame } from './frame'
+import { frame, quoted } from './frame'
 import type {} from './types'
 
 // ADR-009: Claude Code's own rhythm, kept as our own constant.
@@ -22,6 +22,7 @@ const NOTHING = 'NOTHING'
 
 const reportedTurn = { plugin: 'heads-up', key: 'reportedTurn' } as const
 const isChecking = { plugin: 'heads-up', key: 'isChecking' } as const
+const reported = { plugin: 'heads-up', key: 'reported' } as const
 
 /** Forks the question; a finding is appended for the agent's next model request (ADR-010 amended). */
 async function check($: EngineInterface, turnId: string): Promise<void> {
@@ -30,6 +31,9 @@ async function check($: EngineInterface, turnId: string): Promise<void> {
   await $.state.set(isChecking, false)
   const finding = reply.isAnswered ? reply.text.trim() : ''
   if (finding === '' || finding === NOTHING) return
+  const seen = (await $.state.get(reported)).value ?? []
+  if (seen.includes(quoted(finding))) return
+  await $.state.set(reported, [...seen, quoted(finding)])
   await $.state.set(reportedTurn, turnId)
   await $.session.append({ message: { type: 'user', content: [{ type: 'text', text: frame(finding) }] } })
 }

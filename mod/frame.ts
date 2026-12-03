@@ -23,7 +23,12 @@ export function oneLine(text: string, max: number): string {
   return points.length <= max ? flat : points.slice(0, max - 1).join('') + '…'
 }
 
+/** A finding as it is quoted: one line, capped. Two findings that quote the same are the same finding. */
+export function quoted(finding: string): string {
+  return oneLine(finding, FINDING_MAX)
+}
+
 /** The appended text for a finding: preamble, the finding quoted on one line between markers, then the instruction. */
 export function frame(finding: string): string {
-  return [PREAMBLE, NOTICE_START, QUOTE + oneLine(finding, FINDING_MAX), NOTICE_END, INSTRUCTION].join('\n')
+  return [PREAMBLE, NOTICE_START, QUOTE + quoted(finding), NOTICE_END, INSTRUCTION].join('\n')
 }
