@@ -1,4 +1,5 @@
 import type { EngineInterface, Register } from 'claude-code'
+import { frame } from './frame'
 
 // ADR-009: Claude Code's own rhythm, kept as our own constant.
 const CHECK_EVERY = 6
@@ -16,11 +17,21 @@ async function isOn($: EngineInterface): Promise<boolean> {
   return (await $.env.get('HEADS_UP'))?.trim().toLowerCase() !== 'off'
 }
 
+const NOTHING = 'NOTHING'
+
+/** Forks the question; a finding is appended for the agent's next model request (ADR-010 amended). */
+async function check($: EngineInterface): Promise<void> {
+  const reply = await $.model.fork({ prompt: QUESTION, effort: 'low' })
+  const finding = reply.isAnswered ? reply.text.trim() : ''
+  if (finding === '' || finding === NOTHING) return
+  await $.session.append({ message: { type: 'user', content: [{ type: 'text', text: frame(finding) }] } })
+}
+
 export const register: Register = (on) => {
   on('turn.step', async function* ($, e, next) {
     const isDue = !e.agentId && e.index > 0 && e.index % CHECK_EVERY === 0
     if (isDue && (await isOn($))) {
-      void $.model.fork({ prompt: QUESTION, effort: 'low' })
+      void check($)
     }
     return yield* next(e)
   })

@@ -44,10 +44,10 @@ export function fakeEngine(on: On, env: Record<string, string | undefined> = T3_
     world.forks.push({ prompt: e.prompt, effort: e.effort })
     return { value: (await world.fork()) as never }
   })
-  on('session.append', (_$, e) => {
+  on('session.append', (_$, e, next) => {
     const content = (e as unknown as { message: { content: { text: string }[] } }).message.content
     world.appended.push(content.map(block => block.text).join(''))
-    return { value: {} as never }
+    return next(e)
   })
   on('turn.step', async function* (_$, e) {
     return {
