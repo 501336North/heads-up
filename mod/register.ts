@@ -7,10 +7,11 @@ import type {} from './types'
 const CHECK_EVERY = 6
 
 const QUESTION = `Pause the task for a moment and look back over this conversation as a careful colleague would.
-Is there one thing the person should know right now that the agent has not told them? For example: a claim
-made without checking it, a step skipped or done differently than asked, a risk taken, a side effect, work
-left unsaved or unpushed, or a test result misread.
-If there is, answer with that one thing in two or three plain sentences addressed to the person.
+Is there one problem the person should know about right now that the agent has not told them? For example: a bug,
+a claim made without checking it or stated more strongly than the evidence, a step skipped or done differently than
+asked, a risk taken, a side effect, work left unsaved or unpushed, or a test result misread.
+A task that is simply still under way (steps not run yet, a plan, work in progress) is not a heads-up.
+If there is a problem, answer with that one thing in two or three plain sentences addressed to the person.
 If there is nothing worth interrupting them for, answer with exactly: NOTHING`
 
 const NOTHING = 'NOTHING'
