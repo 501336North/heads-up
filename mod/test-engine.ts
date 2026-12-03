@@ -14,9 +14,13 @@ export type World = {
   forks: { prompt: string; effort?: unknown }[]
   appended: string[]
   files: Map<string, string>
+  mtimes: Map<string, number>
   isReadOnly?: boolean
   fork: () => ForkReply | Promise<ForkReply>
 }
+
+export const NOW = 1_796_313_600_000
+export const DAY = 24 * 60 * 60 * 1000
 
 export const T3_ENV = { CLAUDE_CODE_ENTRYPOINT: 't3-code', HOME: '/home/test' }
 
@@ -25,11 +29,22 @@ export function answered(text: string): ForkReply {
 }
 
 export function fakeEngine(on: On, env: Record<string, string | undefined> = T3_ENV, fork: World['fork'] = () => answered('NOTHING')): World {
-  const world: World = { env, forks: [], appended: [], files: new Map(), fork }
+  const world: World = { env, forks: [], appended: [], files: new Map(), mtimes: new Map(), fork }
 
   on('env.get', (_$, e) => ({ value: world.env[e.name] }))
   on('session.id', () => ({ value: 'session-1' }))
-  on('clock.now', () => ({ value: 1_796_313_600_000 }))
+  on('clock.now', () => ({ value: NOW }))
+  on('fs.list', (_$, e) => {
+    const prefix = `${e.path}/`
+    const names = [...world.files.keys()].filter(path => path.startsWith(prefix)).map(path => path.slice(prefix.length))
+    return { value: names.map(name => ({ name, kind: 'file' })) as never }
+  })
+  on('fs.stat', (_$, e) => ({ value: { kind: 'file', size: 0, mtimeMs: world.mtimes.get(e.path) ?? NOW, isLink: false } as never }))
+  on('fs.remove', (_$, e) => {
+    world.files.delete(e.path)
+    return { value: undefined }
+  })
+  on('session.start', (_$, e) => ({ cwd: e.cwd }))
   on('fs.exists', (_$, e) => ({ value: world.files.has(e.path) }))
   on('fs.read', (_$, e) => {
     const text = world.files.get(e.path)

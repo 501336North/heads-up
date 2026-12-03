@@ -45,6 +45,27 @@ async function claim($: EngineInterface, turnId: string, index: number): Promise
   }
 }
 
+// The relay's retention and its per-run cap on pruned entries.
+const CLAIM_DAYS = 30
+const MAX_PRUNE_ENTRIES = 2000
+
+/** Removes step claims older than CLAIM_DAYS. Best effort: a failure leaves them for the next session. */
+async function pruneClaims($: EngineInterface): Promise<void> {
+  try {
+    const dir = await stateDir($)
+    if (!dir) return
+    const cutoff = (await $.clock.now()) - CLAIM_DAYS * 24 * 60 * 60 * 1000
+    const entries = (await $.fs.list(`${dir}/reviewer`)).slice(0, MAX_PRUNE_ENTRIES)
+    for (const entry of entries) {
+      const path = `${dir}/reviewer/${entry.name}`
+      const stat = await $.fs.stat(path)
+      if (stat.kind === 'file' && !stat.isLink && stat.mtimeMs < cutoff) await $.fs.remove(path)
+    }
+  } catch {
+    // No reviewer folder yet, or it cannot be read: nothing to prune.
+  }
+}
+
 async function check($: EngineInterface, turnId: string, index: number): Promise<void> {
   if (!(await claim($, turnId, index))) return
   await $.state.set(isChecking, true)
@@ -66,6 +87,11 @@ async function mayCheck($: EngineInterface, turnId: string): Promise<boolean> {
 }
 
 export const register: Register = (on) => {
+  on('session.start', async ($, e, next) => {
+    void pruneClaims($)
+    return next(e)
+  })
+
   on('turn.step', async function* ($, e, next) {
     const isDue = !e.agentId && e.index > 0 && e.index % CHECK_EVERY === 0
     if (isDue && (await isOn($)) && (await mayCheck($, e.turnId))) {

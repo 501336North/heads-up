@@ -4,7 +4,7 @@
  * @user-story US-006 (AC-006.3)
  */
 import { expect, test } from 'claude-code/testing'
-import { fakeEngine, runTurn, T3_ENV } from './test-engine'
+import { DAY, fakeEngine, NOW, runTurn, settle, T3_ENV } from './test-engine'
 
 test('should not fork when the other copy already claimed the step', async ($, on) => {
   const world = fakeEngine(on)
@@ -32,4 +32,17 @@ test('should skip the check when the state folder is relative, as the relay refu
   await runTurn($, 'turn-1', 7)
   expect(world.forks.length).toBe(0)
   expect(world.files.size).toBe(0)
+})
+
+test('should remove claims older than 30 days when a session starts, and keep newer ones', async ($, on) => {
+  const world = fakeEngine(on)
+  const dir = '/home/test/.claude/heads-up/reviewer'
+  world.files.set(`${dir}/old`, '')
+  world.mtimes.set(`${dir}/old`, NOW - 31 * DAY)
+  world.files.set(`${dir}/new`, '')
+  world.mtimes.set(`${dir}/new`, NOW - 29 * DAY)
+  await $.session.start({ cwd: '/work', surface: null, isInteractive: false } as never)
+  await settle()
+  expect(world.files.has(`${dir}/old`)).toBe(false)
+  expect(world.files.has(`${dir}/new`)).toBe(true)
 })
