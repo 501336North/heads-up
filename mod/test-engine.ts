@@ -68,8 +68,9 @@ export async function runTurn($: Engine, turnId: string, steps: number, agentId?
   const results: unknown[] = []
   for (let index = 0; index < steps; index++) {
     const stream = $.turn.step({ turnId, index, model: 'claude-opus-5-5', messageCount: index * 2 + 1, ...(agentId ? { agentId } : {}) })
-    for await (const _chunk of stream) { /* read to the end */ }
-    results.push(await stream.result)
+    let step = await stream.next()
+    while (!step.done) step = await stream.next()
+    results.push(step.value)
   }
   await settle()
   return results
