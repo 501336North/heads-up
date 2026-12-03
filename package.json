@@ -7,7 +7,7 @@
     "node": ">=20"
   },
   "scripts": {
-    "test": "node --test \"tests/**/*.test.mjs\"",
+    "test": "node --test tests/*.test.mjs",
     "contract": "HEADS_UP_CONTRACT=1 node --test --test-concurrency=1 tests/contract.test.mjs"
   }
 }

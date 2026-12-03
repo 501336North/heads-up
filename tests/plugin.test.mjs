@@ -236,3 +236,12 @@ test('should run the module tests in CI on Linux and macOS', () => {
   assert.ok(ci.includes('claude plugin test .'), 'runs the module tests');
   assert.ok(ci.includes('ubuntu-latest') && ci.includes('macos-15'), 'on both systems');
 });
+
+test('should run the test command on every Node version the package supports', () => {
+  // Business rule: the package supports Node 20, and Node 20's test runner does not expand glob patterns itself,
+  // so the test command may only name files the shell expands (no quoted pattern, no `**`).
+  const pkg = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8'));
+  assert.equal(pkg.engines.node, '>=20');
+  assert.ok(!pkg.scripts.test.includes('**'), 'no recursive pattern');
+  assert.ok(!/["'][^"']*\*[^"']*["']/.test(pkg.scripts.test), 'no quoted pattern');
+});
