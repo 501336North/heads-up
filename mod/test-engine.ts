@@ -14,6 +14,7 @@ export type World = {
   forks: { prompt: string; effort?: unknown }[]
   appended: string[]
   files: Map<string, string>
+  isReadOnly?: boolean
   fork: () => ForkReply | Promise<ForkReply>
 }
 
@@ -36,7 +37,12 @@ export function fakeEngine(on: On, env: Record<string, string | undefined> = T3_
     return { value: text }
   })
   on('fs.write', (_$, e) => {
-    if (e.ifVersion === 0 && world.files.has(e.path)) throw Object.assign(new Error(`EEXIST: ${e.path}`), { code: 'EEXIST' })
+    if (world.isReadOnly) throw Object.assign(new Error(`EACCES: ${e.path}`), { code: 'EACCES' })
+    if (e.ifVersion === 0) {
+      if (world.files.has(e.path)) return { value: { isSet: false, version: 1 } }
+      world.files.set(e.path, e.text)
+      return { value: { isSet: true, version: 1 } }
+    }
     world.files.set(e.path, e.text)
     return { value: undefined }
   })

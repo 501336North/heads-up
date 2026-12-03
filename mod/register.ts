@@ -25,7 +25,28 @@ const isChecking = { plugin: 'heads-up', key: 'isChecking' } as const
 const reported = { plugin: 'heads-up', key: 'reported' } as const
 
 /** Forks the question; a finding is appended for the agent's next model request (ADR-010 amended). */
-async function check($: EngineInterface, turnId: string): Promise<void> {
+/** The relay's state folder: HEADS_UP_STATE_DIR when set, else ~/.claude/heads-up; undefined when not absolute. */
+async function stateDir($: EngineInterface): Promise<string | undefined> {
+  const setting = (await $.env.get('HEADS_UP_STATE_DIR'))?.trim()
+  const dir = setting || `${(await $.env.get('HOME')) ?? ''}/.claude/heads-up`
+  return dir.startsWith('/') ? dir : undefined
+}
+
+/** ADR-011: with two copies installed, the first to claim a step checks it. A claim that cannot be written skips it. */
+async function claim($: EngineInterface, turnId: string, index: number): Promise<boolean> {
+  const dir = await stateDir($)
+  if (!dir) return false
+  try {
+    const sessionId = await $.session.id()
+    const result = await $.fs.write(`${dir}/reviewer/${sessionId}-${turnId}-${index}`, '', { ifVersion: 0 })
+    return Boolean(result?.isSet)
+  } catch {
+    return false
+  }
+}
+
+async function check($: EngineInterface, turnId: string, index: number): Promise<void> {
+  if (!(await claim($, turnId, index))) return
   await $.state.set(isChecking, true)
   const reply = await $.model.fork({ prompt: QUESTION, effort: 'low' })
   await $.state.set(isChecking, false)
@@ -48,7 +69,7 @@ export const register: Register = (on) => {
   on('turn.step', async function* ($, e, next) {
     const isDue = !e.agentId && e.index > 0 && e.index % CHECK_EVERY === 0
     if (isDue && (await isOn($)) && (await mayCheck($, e.turnId))) {
-      void check($, e.turnId)
+      void check($, e.turnId, e.index)
     }
     return yield* next(e)
   })
