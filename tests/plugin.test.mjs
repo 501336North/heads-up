@@ -202,3 +202,37 @@ test('should run when HEADS_UP_STORE points at a store, whatever is under HOME',
   assert.equal(result.started, true, 'node was started');
   assert.ok(JSON.parse(result.stdout).hookSpecificOutput.additionalContext.includes(line), 'the notice is relayed');
 });
+
+test('should load the T3 check module next to both relay hooks', () => {
+  // User behaviour: one install gives heads-ups in the terminal (relay) and in T3 Code (the check module).
+  // Business rule: hooks.json keeps both relay hooks and names mod/register.ts under "modules"; the manifest names
+  // the module's state contract.
+  const hooks = readJson('hooks/hooks.json');
+  assert.deepEqual(hooks.modules, ['../mod/register.ts']);
+  assert.deepEqual(Object.keys(hooks.hooks).sort(), ['PostToolUse', 'UserPromptSubmit']);
+  assert.equal(readJson('.claude-plugin/plugin.json').types, './mod/types/index.d.ts');
+});
+
+test('should be version 1.3.0 and require a Claude Code that has the module API', () => {
+  // User behaviour: an older Claude Code does not half-load heads-up; it asks for an update instead.
+  // Business rule: 1.3.0 adds the T3 check, built and tested on Claude Code 2.1.334 and later.
+  const manifest = readJson('.claude-plugin/plugin.json');
+  assert.equal(manifest.version, '1.3.0');
+  assert.deepEqual(manifest.engines, { 'claude-code': '>=2.1.334' });
+});
+
+test('should explain the T3 check in the README: what it does, its cost, how to turn it off, where it logs', () => {
+  // User behaviour: someone reading the README knows heads-ups now work in T3 Code and what that costs.
+  const readme = readFileSync(join(repoRoot, 'README.md'), 'utf8');
+  assert.ok(readme.includes('## Heads-ups in T3 Code'), 'has the section');
+  assert.ok(readme.includes('every 6th'), 'says how often it checks');
+  assert.ok(readme.includes('HEADS_UP=off'), 'says how to turn it off');
+  assert.ok(readme.includes('reviewer.log'), 'says where it logs');
+});
+
+test('should run the module tests in CI on Linux and macOS', () => {
+  // Business rule: the T3 check is supported on macOS and Linux, so CI runs its tests on both.
+  const ci = readFileSync(join(repoRoot, '.github/workflows/ci.yml'), 'utf8');
+  assert.ok(ci.includes('claude plugin test .'), 'runs the module tests');
+  assert.ok(ci.includes('ubuntu-latest') && ci.includes('macos-15'), 'on both systems');
+});

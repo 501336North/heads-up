@@ -23,3 +23,7 @@ jobs:
       - if: matrix.os == 'ubuntu-latest' && matrix.node == 24
         run: npm audit --audit-level=low
       - run: npm test
+      - if: matrix.node == 24
+        run: npm install --global @anthropic-ai/claude-code
+      - if: matrix.node == 24
+        run: claude plugin test .
