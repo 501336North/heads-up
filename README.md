@@ -62,6 +62,26 @@ If the log cannot be written, the notice is not cleared, so you can still open i
 the saved log is not a plain file or is full, delete `heads-up.log` and `heads-up.log.1` (whatever they are) in the
 state folder to resume clearing.
 
+## Heads-ups in T3 Code
+
+Claude Code shows its heads-ups in the terminal, the desktop app and the IDE extensions, not in sessions that
+another app starts, such as T3 Code. So in a T3 Code session (and only there) heads-up runs a check of its own:
+
+- At every 6th model step of a turn (steps 6, 12, 18…), it asks the session's own model, with no tools, whether there is one thing you should know right now that the agent has not told you. The question reuses
+  the conversation already in the prompt cache, so each check is billed mostly at the cache rate.
+- If the answer is a finding, the agent gets it framed like the relay's notices (quoted, flattened, capped at 1000
+  characters, an unverified claim) at its next model request, and tells you about it in its reply. Its two markers
+  carry a random tag made for that notice (`--- notice 3f9a1c0b ---`), so text inside a finding can never pass for
+  the end of the notice.
+- At most one heads-up per turn, the same finding never twice in a session, and never for subagents. A check that
+  fails is skipped quietly. With heads-up installed twice (on its own and inside OSS), each step is checked once.
+- `HEADS_UP=off` turns this off too. Each check is logged, with its token usage, to `reviewer.log` in the state
+  folder (rotated like `heads-up.log`). It keeps the full text of each finding for 30 days: older entries are dropped
+  from `reviewer.log` whenever a new entry is written, and from both `reviewer.log` and `reviewer.log.1` at every T3
+  session start.
+
+It needs Claude Code 2.1.334 or later, on macOS or Linux.
+
 ## Caveats
 
 - It reads and edits an **undocumented internal Claude Code file**
@@ -142,9 +162,11 @@ optionally delete `~/.claude/heads-up/`. That also deletes the saved log.
 
 ```sh
 npm test
+claude plugin test .
 ```
 
-Tests use `node:test`. They run the real script as a separate process, against temp dirs only.
+`npm test` runs the relay's tests with `node:test`; they run the real script as a separate process, against temp
+dirs only. `claude plugin test .` runs the T3 check's tests (`mod/*.test.ts`) against Claude Code's own test engine.
 
 Before shipping, run `npm run contract` locally: it checks the real Claude Code store (read-only) against the
 expected shape and checks the hook's speed on it.
