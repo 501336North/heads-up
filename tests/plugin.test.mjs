@@ -237,6 +237,17 @@ test('should run the module tests in CI on Linux and macOS', () => {
   assert.ok(ci.includes('ubuntu-latest') && ci.includes('macos-15'), 'on both systems');
 });
 
+test('should install in CI the exact Claude Code the plugin requires, and keep no git credentials', () => {
+  // User behaviour: the module tests in CI run on the Claude Code release the plugin declares, so a new release cannot
+  // change what CI proves; the workflow's token is not left on disk for later steps.
+  // Business rule: the CI install names the exact version of the engines floor, and checkout sets persist-credentials false.
+  const ci = readFileSync(join(repoRoot, '.github/workflows/ci.yml'), 'utf8');
+  const floor = readJson('.claude-plugin/plugin.json').engines['claude-code'].replace(/^>=/, '');
+  const installs = ci.match(/npm install --global @anthropic-ai\/claude-code\S*/g) ?? [];
+  assert.deepEqual(installs, [`npm install --global @anthropic-ai/claude-code@${floor}`]);
+  assert.match(ci, /uses: actions\/checkout@[^\n]*\n\s+with:\n\s+persist-credentials: false\n/);
+});
+
 test('should run the test command on every Node version the package supports', () => {
   // Business rule: the package supports Node 20, and Node 20's test runner does not expand glob patterns itself,
   // so the test command may only name files the shell expands (no quoted pattern, no `**`).

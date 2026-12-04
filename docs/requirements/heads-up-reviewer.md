@@ -4,7 +4,7 @@
 Claude Code shows its own "Heads up" notices only in its interactive clients. In sessions started by T3 Code there are
 none. This feature adds a check to the heads-up plugin that runs in T3 sessions only. The check asks the session's own
 model, on a fork of the cached conversation, whether the person should know something about what the agent just did.
-If so, the agent reports it right away in the T3 thread. Design: `.oss/dev/active/heads-up-reviewer/DESIGN.md`.
+If so, the agent reports it right away in the T3 thread. (The design notes are kept outside this repository.)
 
 ## Actors
 | Actor | Description |

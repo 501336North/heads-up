@@ -8,7 +8,7 @@
  * @user-story US-001 Heads-ups in T3; US-002 same rhythm as Claude Code's own; US-003 only where heads-ups are missing
  */
 import { expect, test } from 'claude-code/testing'
-import { answered, fakeEngine, runTurn } from './test-engine'
+import { answered, fakeEngine, noticeTag, runTurn } from './test-engine'
 
 const FINDING = 'The agent committed the fix but never pushed it, so it exists only on this laptop.'
 
@@ -18,9 +18,12 @@ test('AC-001.1: in T3, a 7-step turn with a finding gets one heads-up for the ag
   await runTurn($, 'turn-1', 7)
 
   expect(world.forks.length).toBe(1)
-  expect(world.forks[0].effort).toBe('low')
+  expect(world.forks[0].effort).toBeUndefined()
   expect(world.appended.length).toBe(1)
-  expect(world.appended[0]).toContain('--- notice ---')
+  const tag = noticeTag(world.appended[0])
+  expect(tag.length).toBeGreaterThanOrEqual(6)
+  expect(world.appended[0]).toContain(`--- notice ${tag} ---`)
+  expect(world.appended[0]).toContain(`--- end notice ${tag} ---`)
   expect(world.appended[0]).toContain(`> ${FINDING}`)
   expect(world.appended[0]).toContain('unverified claim')
 })

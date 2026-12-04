@@ -18,11 +18,23 @@ test('should not fork at steps 0 to 5', async ($, on) => {
   expect(world.forks.length).toBe(0)
 })
 
-test('should fork with effort low and the reviewer question', async ($, on) => {
+/**
+ * @behavior The check costs little: it reuses the conversation's cache and answers quickly
+ * @business-rule A fork naming an effort can rewrite the whole conversation into a new cache entry, so the check names
+ * none and asks for haste in its question instead (it has no tools and answers straight away)
+ */
+test('should fork with no effort named and the reviewer question', async ($, on) => {
   const world = fakeEngine(on)
   await runTurn($, 'turn-1', 7)
-  expect(world.forks[0].effort).toBe('low')
+  expect(world.forks[0].effort).toBeUndefined()
   expect(world.forks[0].prompt).toContain('NOTHING')
+})
+
+test('should ask the check for haste: it has no tools and answers straight away', async ($, on) => {
+  const world = fakeEngine(on)
+  await runTurn($, 'turn-1', 7)
+  expect(world.forks[0].prompt).toContain('no tools')
+  expect(world.forks[0].prompt).toContain('straight away without thinking it over')
 })
 
 test('should not delay the step while the fork is pending', async ($, on) => {
